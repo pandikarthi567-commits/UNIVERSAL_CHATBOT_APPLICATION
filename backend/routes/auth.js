@@ -269,9 +269,10 @@ router.delete("/users/:id", requireAdmin, async (req,res)=>{
 // Global diagnostics and message history are restricted to Super Admin.
 router.get('/ai-diagnostics', requireAdmin, async (req,res)=>{
  const axios=require('axios');
- const probe=async(url)=>{try{return (await axios.get(url,{timeout:3000,proxy:false})).data;}catch{return null;}};
+ const { PYTHON_NLP_URL, localRequest } = require('../services/nlpService');
+ const probe=async(url)=>{try{return (await axios.get(url,{...localRequest,timeout:3000})).data;}catch{return null;}};
  try {
- const [nlp,llm,knowledge]=await Promise.all([probe((process.env.PYTHON_NLP_URL||'http://127.0.0.1:8001')+'/health'),probe('http://127.0.0.1:8002/health'),require('../models/ProjectKnowledge').countDocuments({})]);
+ const [nlp,llm,knowledge]=await Promise.all([probe(PYTHON_NLP_URL+'/health'),probe('http://127.0.0.1:8002/health'),require('../models/ProjectKnowledge').countDocuments({})]);
  res.json({provider:'local',nlp:nlp?.status==='ok',nltk:nlp?.nltk_version||null,rag:{method:'Keyword passage retrieval',knowledge_items:knowledge},llm:{reachable:!!llm,ready:llm?.ready===true,model:llm?.model||null,transformers:llm?.transformers||null,torch:llm?.torch||null,device:llm?.device||null}});
  }catch{res.status(500).json({detail:'Diagnostics unavailable'});}
 });

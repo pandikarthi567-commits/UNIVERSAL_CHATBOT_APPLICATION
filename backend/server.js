@@ -26,6 +26,7 @@ const Intent = require("./models/Intent");
 const { getNextSequence } = require("./models/Counter");
 const { processQuestionWithNLP } = require("./services/nlpService");
 const universal = require("./universal/routes");
+const { PYTHON_NLP_URL, localRequest } = require("./services/nlpService");
 
 // Process-level unhandled rejection & exception handlers to prevent abrupt process termination
 process.on("unhandledRejection", (reason, promise) => {
@@ -37,6 +38,7 @@ process.on("uncaughtException", (err) => {
 
 const app = express();
 const PORT = process.env.PORT || 8000;
+const HOST = process.env.HOST || "0.0.0.0";
 
 // Connect to MongoDB Atlas
 connectDB().then(() => {
@@ -99,7 +101,7 @@ app.get(["/health", "/api/health"], (req, res) => {
     database: "MongoDB Atlas",
     database_ready: mongoose.connection.readyState === 1,
     swagger_ui: `http://localhost:${PORT}/docs`,
-    nlp_service: process.env.PYTHON_NLP_URL || "http://127.0.0.1:8001",
+    nlp_service: PYTHON_NLP_URL,
   });
 });
 
@@ -167,8 +169,7 @@ const { authenticateToken, requireAdmin } = require("./middleware/auth");
 
 app.get("/admin/profile/:project", authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const pythonUrl = process.env.PYTHON_NLP_URL || "http://127.0.0.1:8001";
-    const response = await axios.get(`${pythonUrl}/admin/profile/${req.params.project}`);
+    const response = await axios.get(`${PYTHON_NLP_URL}/admin/profile/${encodeURIComponent(req.params.project)}`, localRequest);
     res.json(response.data);
   } catch (err) {
     res.status(err.response?.status || 500).json(err.response?.data || { detail: err.message });
@@ -177,13 +178,16 @@ app.get("/admin/profile/:project", authenticateToken, requireAdmin, async (req, 
 
 app.put("/admin/profile/:project", authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const pythonUrl = process.env.PYTHON_NLP_URL || "http://127.0.0.1:8001";
-    const response = await axios.put(`${pythonUrl}/admin/profile/${req.params.project}`, req.body);
+    const response = await axios.put(`${PYTHON_NLP_URL}/admin/profile/${encodeURIComponent(req.params.project)}`, req.body, localRequest);
     res.json(response.data);
   } catch (err) {
     res.status(err.response?.status || 500).json(err.response?.data || { detail: err.message });
   }
 });
+
+// Serve the built app from the same origin as the API. Vite still handles development.
+const frontendDist = path.resolve(__dirname, "../frontend/dist");
+app.use(express.static(frontendDist, { redirect: false }));
 
 // Legacy unrestricted project proxy removed. Use /api/chat/:projectCode.
 // Global Error Handler
@@ -196,14 +200,14 @@ app.use((err, req, res, next) => {
 });
 
 // Start Server
-app.listen(PORT, "0.0.0.0", () => {
+app.listen(PORT, HOST, () => {
   console.log("==============================================================");
   console.log(`  Universal Chatbot API - Node.js Backend`);
   console.log(`  Port        : http://localhost:${PORT}`);
   console.log(`  Swagger UI  : http://localhost:${PORT}/docs`);
   console.log(`  Health Check: http://localhost:${PORT}/health`);
   console.log(`  Database    : MongoDB Atlas`);
-  console.log(`  Python NLP  : ${process.env.PYTHON_NLP_URL || "http://127.0.0.1:8001"}`);
+  console.log(`  Python NLP  : ${PYTHON_NLP_URL}`);
   console.log("==============================================================");
 });
 

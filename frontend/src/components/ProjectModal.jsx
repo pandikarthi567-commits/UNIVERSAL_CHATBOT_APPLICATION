@@ -33,7 +33,6 @@ export default function ProjectModal({ open, initialProject, onClose, onSubmit }
   const [dbType, setDbType] = useState("mongodb");
   const [dbUri, setDbUri] = useState("");
   const [dbName, setDbName] = useState("");
-  const [answerText, setAnswerText] = useState("");
   const [databaseResources, setDatabaseResources] = useState("[]");
   const [isActive, setIsActive] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -48,7 +47,6 @@ export default function ProjectModal({ open, initialProject, onClose, onSubmit }
     if (!open) return;
     setError("");
     setDatabaseResources("[]");
-    setAnswerText("");
     if (initialProject) {
       setName(initialProject.name || "");
       setProjectCode(initialProject.project_code || "");
@@ -184,7 +182,7 @@ export default function ProjectModal({ open, initialProject, onClose, onSubmit }
             auth_config: authConfig,
             db_access_enabled: enableDb,
             db_config: dbConfigPayload,
-            ...(enableDb ? { database_resources: JSON.parse(databaseResources) } : { project_answer_text: answerText.trim() }),
+            ...(enableDb ? { database_resources: JSON.parse(databaseResources) } : {}),
             is_active: isActive,
           };
 
@@ -508,20 +506,6 @@ export default function ProjectModal({ open, initialProject, onClose, onSubmit }
                   )}
                 </div>
               </div>
-
-              {!enableDb && !isEdit && (
-                <label className="block text-sm text-steel-300">
-                  Project answer text (optional)
-                  <textarea
-                    className="mt-1 w-full rounded bg-charcoal-900 p-3 text-sm"
-                    rows={4}
-                    maxLength={6000}
-                    placeholder="Enter FAQs, support instructions, or other approved project information."
-                    value={answerText}
-                    onChange={(event) => setAnswerText(event.target.value)}
-                  />
-                </label>
-              )}
 
               {enableDb && !isEdit && (
                 <label className="block text-sm text-steel-300">

@@ -14,3 +14,14 @@ test('NLP lemmas retrieve a matching passage beyond the start of a long document
   assert.match(matches[0].content, /Visitors go upstairs/);
   assert.deepEqual(retrievePassages('xyzzy', documents), []);
 });
+
+test('RAG ignores question filler and rejects a weak single-word overlap', () => {
+  const docs = [
+    { source: 'unrelated', content: 'You can request a parking pass from reception.' },
+    { source: 'weak', content: 'Your payroll statement is issued monthly.' },
+    { source: 'policy', title: 'Payroll account recovery', content: 'Use the reset link to regain access.' },
+  ];
+  const matches = retrievePassages('How can I reset my payroll account?', docs);
+  assert.deepEqual(matches.map(item => item.source), ['policy']);
+  assert.deepEqual(retrievePassages('Can you help?', docs), []);
+});

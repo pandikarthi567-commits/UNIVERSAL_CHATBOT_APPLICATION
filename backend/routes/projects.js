@@ -77,7 +77,6 @@ router.post("/register", requireWorkspace, async (req, res) => {
       db_access_enabled,
       db_config,
       database_resources,
-      project_answer_text,
       endpoints,
       intents,
     } = req.body;
@@ -125,9 +124,6 @@ router.post("/register", requireWorkspace, async (req, res) => {
       };
     }
 
-    if (project_answer_text != null && (typeof project_answer_text !== "string" || project_answer_text.length > 6000)) {
-      return res.status(400).json({ detail: "Project answer text can contain up to 6000 characters." });
-    }
     let resources;
     try {
       resources = validateResources(database_resources ?? []);
@@ -163,7 +159,7 @@ router.post("/register", requireWorkspace, async (req, res) => {
       require_action_confirmation: require_action_confirmation !== undefined ? require_action_confirmation : true,
       db_access_enabled: hasDbAccess,
       db_config: resolvedDbConfig,
-      metadata: { universal: { resources, website_paths: [], answer_text: project_answer_text?.trim() || "" } },
+      metadata: { universal: { resources, website_paths: [] } },
       company_name: "Universal Platform",
       owner_user_id: Number(req.user.user_id),
       created_by: req.user?.username || "admin",

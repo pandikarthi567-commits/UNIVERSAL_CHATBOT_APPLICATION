@@ -14,7 +14,7 @@ const prompts = [
 ];
 const sourceNames = {
   database: "Database", application_api: "Application API", project_context: "Project knowledge",
-  general_ai: "General AI", web: "Web", database_empty: "Database · no matching records",
+  general_ai: "Local model · general knowledge", database_empty: "Database · no matching records",
   database_error: "Database unavailable",
 };
 
@@ -216,9 +216,9 @@ export default function ApiCheckingPage({ initialProjectId }) {
                   <span className="rounded-full bg-teal-50 p-2 text-teal-800"><Bot size={16} /></span>
                   <div className="min-w-0 rounded-2xl rounded-tl-sm border border-charcoal-750 bg-charcoal-950 px-4 py-3 text-sm">
                     <p className="whitespace-pre-wrap break-words">{response.data?.answer || "The API returned no answer."}</p>
-                    <p className="mt-2 text-xs font-semibold text-steel-400">
-                      {[sourceNames[response.data?.source], response.data?.provider !== "local" ? response.data?.provider : null].filter(Boolean).join(" · ")}
-                    </p>
+                    {sourceNames[response.data?.source] && <p className="mt-2 text-xs font-semibold text-steel-400">
+                      {sourceNames[response.data.source]}
+                    </p>}
                     {response.data?.answer && <label className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
                       <Download size={14} aria-hidden="true"/> Export answer
                       <select className="rounded-lg border border-indigo-300/60 bg-charcoal-900 px-2 py-1 text-xs" value="" onChange={event=>{

@@ -37,6 +37,10 @@ async function ask(req, res) {
     const b = req.body || {};
     let code = req.params.projectCode || b.project_code;
     if (code && typeof code !== 'string') return res.status(400).json({ detail: 'Invalid project code' });
+    if (b.project_code != null && (typeof b.project_code !== 'string' ||
+        b.project_code.toUpperCase() !== code?.toUpperCase())) {
+      return res.status(400).json({ detail: 'Project mismatch' });
+    }
 
     const id = Number(b.project_id || req.user.project_id);
     const filter = code ? { project_code: code.toUpperCase() } : { id };
@@ -81,7 +85,11 @@ async function ask(req, res) {
  */
 async function streamAsk(req, res) {
   const b = req.method === 'GET' ? req.query : req.body || {};
-  let code = req.params.projectCode || b.project_code;
+  const code = req.params.projectCode || b.project_code;
+  if (b.project_code != null && (typeof b.project_code !== 'string' ||
+      b.project_code.toUpperCase() !== code.toUpperCase())) {
+    return res.status(400).json({ detail: 'Project mismatch' });
+  }
   const id = Number(b.project_id || req.user.project_id);
   const filter = code ? { project_code: String(code).toUpperCase() } : { id };
 
@@ -92,6 +100,9 @@ async function streamAsk(req, res) {
 
   if (!canChat(req.user,project)) {
     return res.status(403).json({ detail: 'Project access denied' });
+  }
+  if (b.project_id != null && Number(b.project_id) !== project.id) {
+    return res.status(400).json({ detail: 'Project mismatch' });
   }
 
   const sessionId = String(b.session_id || '').trim();
