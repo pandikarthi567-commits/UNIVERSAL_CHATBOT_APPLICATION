@@ -2,7 +2,7 @@ import WorkspaceShell from "./components/SuperAdminShell";
 import Conversations from "./pages/Conversations";
 import SystemIntelligence from "./pages/SystemIntelligence";
 import AccountWorkspace from "./pages/AccountWorkspace";
-import LaunchSplash from "./components/LaunchSplash";
+import LaunchSplash, { LAUNCH_DURATION_MS } from "./components/LaunchSplash";
 import RequestLoader from "./components/RequestLoader";
 import LandingPage from "./pages/LandingPage";
 import { useEffect, useRef, useState } from "react";
@@ -28,7 +28,7 @@ function StudioShell() {
   const showWorkspace = isAuthenticated && workspaceRequested;
   useEffect(() => {
     // The startup reveal is independent of API availability.
-    const timer = window.setTimeout(() => setLaunching(false), 1400);
+    const timer = window.setTimeout(() => setLaunching(false), reduced ? 200 : LAUNCH_DURATION_MS);
     return () => window.clearTimeout(timer);
   }, [reduced]);
   const [activeView, setActiveView] = useState(auth?.role === "super_admin" ? "users" : "projects");
@@ -148,7 +148,7 @@ function StudioShell() {
     <div className={`relative isolate min-h-screen ${showWorkspace ? "premium-workspace" : ""}`}>
       {!launching && <RequestLoader />}
       <AnimatePresence mode="wait">
-        {launching ? <LaunchSplash key="launch" /> : null}
+        {launching ? <LaunchSplash key="launch" reducedMotion={reduced} /> : null}
       </AnimatePresence>
       {launching ? null : !showWorkspace ? (
         showSignIn && !isAuthenticated ? (
