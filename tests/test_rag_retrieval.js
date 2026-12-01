@@ -25,3 +25,11 @@ test('RAG ignores question filler and rejects a weak single-word overlap', () =>
   assert.deepEqual(matches.map(item => item.source), ['policy']);
   assert.deepEqual(retrievePassages('Can you help?', docs), []);
 });
+
+test('RAG ranks the requested phrase ahead of the same words in reverse order', () => {
+  const documents = [
+    { source: 'reverse', content: 'Policy refund requirements' },
+    { source: 'exact', content: 'Refund policy requirements' },
+  ];
+  assert.equal(retrievePassages('Refund policy', documents)[0].source, 'exact');
+});

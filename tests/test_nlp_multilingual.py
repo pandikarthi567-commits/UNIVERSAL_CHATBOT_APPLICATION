@@ -30,6 +30,16 @@ def test_resource_models_fit_and_stay_scoped_to_each_project():
     assert "payslips" not in catalog.pipeline.classes_
 
 
+def test_intent_classifier_abstains_when_two_known_intents_are_close():
+    profile = ProjectProfile(intents=[
+        IntentSpec(name="Cats", examples=["show cat", "list cat"]),
+        IntentSpec(name="Dogs", examples=["show dog", "list dog"]),
+    ])
+    result = detect_intent("show", profile=profile, intent_model=train_intent_model(profile))
+    assert result.intent_name == "Unknown"
+    assert {item["intent"] for item in result.alternatives} == {"Cats", "Dogs"}
+
+
 def test_intent_classifier_abstains_without_known_features():
     profile = ProjectProfile(intents=[
         IntentSpec(name="Pricing", examples=["price", "cost"]),

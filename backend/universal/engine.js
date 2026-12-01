@@ -77,9 +77,10 @@ async function chooseAgentResource(question, resources, signal) {
       { role: 'user', content: JSON.stringify({ question, resources: resources.map(({ name, aliases }) => ({
         name, aliases: aliases.slice(0, 5),
       })) }) },
-    ], { json: true, signal });
-    const selection = JSON.parse(reply.text).resource;
-    return resources.find(resource => resource.name === selection);
+    ], { json: true, signal, timeoutMs: 12000, maxNewTokens: 64 });
+    const selection = JSON.parse(reply.text);
+    if (!selection || Object.keys(selection).length !== 1 || typeof selection.resource !== 'string') return;
+    return resources.find(resource => resource.name === selection.resource);
   } catch (error) {
     signal?.throwIfAborted();
     // Local generation is optional for routing. Continue with ordinary retrieval.
@@ -277,7 +278,7 @@ async function answerQuestion(project, user, session, question, { onToken, signa
     const knowledge = mongoose.connection.readyState === 1
       ? await searchProjectKnowledge({ projectId: project.id, query, limit: 12 }).catch(() => [])
       : [];
-    evidence = retrievePassages(query, knowledge);
+    evidence = retrievePassages(query, knowledge, 5, question);
     result.metadata.retrievedPassages = evidence.length;
     if (evidence.length) {
       result.source = 'project_context';

@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from threading import Lock
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -21,6 +21,7 @@ model = tokenizer = None
 
 class Request(BaseModel):
     messages: list[dict[str, str]]
+    max_new_tokens: int = Field(default=384, ge=1, le=384)
 
 @app.get('/health')
 def health():
@@ -52,7 +53,7 @@ def generate(req: Request):
             inputs = tokenizer(prompt, return_tensors='pt', add_special_tokens=False).to(model.device)
             if inputs.input_ids.shape[1] > 8192: raise HTTPException(413, 'Context too long')
             with torch.inference_mode():
-                ids = model.generate(**inputs, max_new_tokens=384, do_sample=False)
+                ids = model.generate(**inputs, max_new_tokens=req.max_new_tokens, do_sample=False)
             text = tokenizer.decode(ids[0, inputs.input_ids.shape[1]:], skip_special_tokens=True)
             return {'text': text, 'provider': 'local', 'model': os.path.basename(os.environ['LOCAL_MODEL_PATH']), 'citations': []}
         except HTTPException: raise

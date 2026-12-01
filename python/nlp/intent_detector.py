@@ -169,7 +169,7 @@ def detect_intent(
         ranked_fuzzy = sorted(fuzzy_scores.items(), key=lambda item: item[1], reverse=True)
         best_intent, best_fuzz = ranked_fuzzy[0]
         runner_up = ranked_fuzzy[1][1] if len(ranked_fuzzy) > 1 else 0.0
-        if best_fuzz >= 92.0 and best_fuzz > runner_up:
+        if best_fuzz >= 92.0 and best_fuzz - runner_up >= 3.0:
             scores[best_intent] = round(best_fuzz / 100.0, 4)
             matched_by = "fuzzy_example"
 
@@ -212,6 +212,8 @@ def detect_intent(
 
     top_intent = sorted_intents[0][0] if sorted_intents else "Unknown"
     top_score = sorted_intents[0][1] if sorted_intents else 0.0
+    if matched_by == "classifier" and len(sorted_intents) > 1 and top_score - sorted_intents[1][1] < 0.05:
+        top_intent = "Unknown"
 
     # 5. Greeting / Small-talk isolation and token count guard
     if top_intent.lower() == "greeting":
