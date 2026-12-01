@@ -273,7 +273,7 @@ router.get('/ai-diagnostics', requireAdmin, async (req,res)=>{
  const probe=async(url)=>{try{return (await axios.get(url,{...localRequest,timeout:3000})).data;}catch{return null;}};
  try {
  const [nlp,llm,knowledge]=await Promise.all([probe(PYTHON_NLP_URL+'/health'),probe('http://127.0.0.1:8002/health'),require('../models/ProjectKnowledge').countDocuments({})]);
- res.json({provider:'local',nlp:nlp?.status==='ok',nltk:nlp?.nltk_version||null,rag:{method:'Keyword passage retrieval',knowledge_items:knowledge},llm:{reachable:!!llm,ready:llm?.ready===true,model:llm?.model||null,transformers:llm?.transformers||null,torch:llm?.torch||null,device:llm?.device||null}});
+ res.json({provider:'local',nlp:nlp?.status==='ok',nltk:nlp?.nltk_version||null,rag:{method:'BM25 passage ranking',knowledge_items:knowledge},llm:{reachable:!!llm,ready:llm?.ready===true,model:llm?.model||null,transformers:llm?.transformers||null,torch:llm?.torch||null,device:llm?.device||null}});
  }catch{res.status(500).json({detail:'Diagnostics unavailable'});}
 });
 router.get("/global-chat-history/projects", requireAdmin, async (req,res)=>{

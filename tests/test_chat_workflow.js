@@ -63,9 +63,15 @@ test('chat API uses approved sources and ignores legacy inline answer text', asy
   });
   let sentEvidence;
   let modelCalls = 0;
-  ai.generate = async messages => {
+  ai.generate = async (messages, options) => {
     modelCalls++;
     const input = messages.at(-1).content;
+    if (options.json) {
+      const { question, resources } = JSON.parse(input);
+      assert.deepEqual(resources.map(item => item.name), ['shipping', 'reset_help']);
+      const resource = question.includes('credentials') ? 'reset_help' : 'unapproved_resource';
+      return { text: JSON.stringify({ resource }), provider: 'local' };
+    }
     sentEvidence = input.startsWith('{') ? JSON.parse(input).evidence : undefined;
     return { text: 'Fixture answer', provider: 'fixture', model: 'fixture' };
   };
@@ -130,6 +136,11 @@ test('chat API uses approved sources and ignores legacy inline answer text', asy
   result = await request(project, 'How does account recovery work?');
   assert.equal(result.source, 'application_api');
   assert.equal(result.metadata.databaseQueried, false);
+  assert.equal(sentEvidence[0].text, 'Use Forgot Password from the sign-in page.');
+
+  result = await request(project, 'Show how I regain access to this application after losing my credentials');
+  assert.equal(result.metadata.agentSelectedResource, 'reset_help');
+  assert.equal(result.source, 'application_api');
   assert.equal(sentEvidence[0].text, 'Use Forgot Password from the sign-in page.');
 
   project.metadata.universal.answer_text = 'The support desk opens at 9 AM.';

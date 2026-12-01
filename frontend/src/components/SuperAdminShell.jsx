@@ -21,8 +21,8 @@ const applicationItems = [
   { id: "profile", label: "Settings", icon: Settings },
 ];
 
-export default function WorkspaceShell({ activeView, onChangeView, onSectionSearch, children }) {
-  const { auth, logout } = useAuth();
+export default function WorkspaceShell({ activeView, onChangeView, onSectionSearch, onHome, onLogout, children }) {
+  const { auth } = useAuth();
   const isPlatform = auth?.role === "super_admin";
   const items = isPlatform ? platformItems : applicationItems;
   const current = items.find(item => item.id === activeView) || items[0];
@@ -53,10 +53,10 @@ export default function WorkspaceShell({ activeView, onChangeView, onSectionSear
       <aside className="control-sidebar flex min-w-0 flex-col gap-3 min-[1025px]:gap-0" data-menu-open={menuOpen}
         onKeyDown={event=>{if(event.key==="Escape" && menuOpen) closeMenu();}}>
         <div className="control-sidebar-header">
-        <div className="control-brand">
+        <button type="button" className="control-brand text-left" onClick={onHome} aria-label="Back to chatbot home">
           <span className="control-logo"><Bot size={34} /></span>
           <strong>Universal<br />AI Chatbot</strong>
-        </div>
+        </button>
           <button type="button" className="control-menu-toggle" ref={menuButton} aria-controls="workspace-navigation workspace-account-actions"
             aria-expanded={menuOpen} aria-label={menuOpen ? "Close workspace menu" : "Open workspace menu"}
             onClick={()=>menuOpen ? closeMenu() : setMenuOpen(true)}>
@@ -89,7 +89,7 @@ export default function WorkspaceShell({ activeView, onChangeView, onSectionSear
               <small className="block font-normal text-indigo-100">{isPlatform ? "Super administrator" : "Application workspace"}</small>
             </span>
           </button>
-          <button type="button" className="control-nav-item control-sidebar-signout" onClick={logout}><LogOut size={19} /> Sign out</button>
+          <button type="button" className="control-nav-item control-sidebar-signout" onClick={onLogout}><LogOut size={19} /> Logout</button>
         </div>
       </aside>
       <div className="control-main">
