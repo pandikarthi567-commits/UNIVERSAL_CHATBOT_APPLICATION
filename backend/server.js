@@ -12,7 +12,7 @@ const cors = require("cors");
 const jwt = require("jsonwebtoken");
 const connectDB = require("./config/db");
 const mongoose = require("mongoose");
-const { swaggerUi, swaggerDocument, swaggerOptions, getDynamicSwaggerSpec } = require("./config/swagger");
+const { swaggerUi, swaggerOptions, getDynamicSwaggerSpec } = require("./config/swagger");
 const { router: authRouter, ensureSuperAdmin } = require("./routes/auth");
 const { JWT_SECRET } = require("./middleware/auth");
 const projectsRouter = require("./routes/projects");
@@ -20,7 +20,6 @@ const endpointsRouter = require("./routes/endpoints");
 const intentsRouter = require("./routes/intents");
 const chatRouter = require("./routes/chat");
 const nlpRouter = require("./routes/nlp");
-const Project = require("./models/Project");
 const ChatMessage = require("./models/ChatMessage");
 const Intent = require("./models/Intent");
 const { getNextSequence } = require("./models/Counter");
@@ -105,52 +104,23 @@ app.get(["/health", "/api/health"], (req, res) => {
   });
 });
 
-// Dynamic Swagger UI Documentation & OpenAPI Spec (with Live Project Endpoints)
-app.get("/swagger.json", async (req, res) => {
-  try {
-    const spec = await getDynamicSwaggerSpec();
-    res.json(spec);
-  } catch (err) {
-    res.json(swaggerDocument);
-  }
-});
-
-// Single Project Swagger JSON Spec
-app.get("/swagger/project/:code.json", async (req, res) => {
+async function sendProjectSpec(req, res) {
+  res.set("Cache-Control", "no-store");
   try {
     const spec = await getDynamicSwaggerSpec(req.params.code);
+    if (!spec) return res.status(404).json({ detail: "Active project specification not available" });
     res.json(spec);
-  } catch (err) {
-    res.json(swaggerDocument);
-  }
-});
-
-// Serve Swagger UI with "Select a definition" dropdown matching OAS 3.0 specification
-app.use("/docs", swaggerUi.serve);
-app.get("/docs", async (req, res, next) => {
-  try {
-    const projects = await Project.find({ is_active: true });
-    const urls = [
-      { url: "/swagger.json", name: "Platform API v2 (All Endpoints)" },
-      ...projects.map((p) => ({
-        url: `/swagger/project/${p.project_code.toLowerCase()}.json`,
-        name: `${p.name} v1`,
-      })),
-    ];
-
-    const dynamicSwaggerUiOptions = {
-      ...swaggerOptions,
-      swaggerOptions: {
-        urls,
-        persistAuthorization: true,
-      },
-    };
-
-    return swaggerUi.setup(null, dynamicSwaggerUiOptions)(req, res, next);
   } catch {
-    return swaggerUi.setup(swaggerDocument, swaggerOptions)(req, res, next);
+    res.status(503).json({ detail: "Project specification unavailable" });
   }
-});
+}
+
+app.get("/swagger.json", sendProjectSpec);
+app.get("/swagger/project/:code.json", sendProjectSpec);
+
+app.get("/docs/theme.css", (req, res) => res.sendFile(path.join(__dirname, "config", "swagger-theme.css")));
+app.use("/docs", swaggerUi.serveFiles(null, swaggerOptions));
+app.get("/docs", swaggerUi.setup(null, swaggerOptions));
 app.use("/swagger", (req, res) => res.redirect("/docs"));
 
 // Routes

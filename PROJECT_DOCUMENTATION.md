@@ -218,7 +218,7 @@ flowchart TD
 
 ## API integration
 
-The backend serves Swagger UI at `/docs`, the general specification at `/swagger.json`, and project-specific specifications at `/swagger/project/:code.json`. Use the route handlers for current authorization and response behavior.
+The backend serves Swagger UI at `/docs`, the active-project specification at `/swagger.json`, and project-specific specifications at `/swagger/project/:code.json`. Choose **Authorize** and enter the project's `X-API-Key`. Run `GET /api/chat/:projectCode` to verify the key, then use POST on the same path to test a chat question. Reload Swagger after creating or deleting a project to refresh the list.
 
 | Purpose | Method and path |
 | --- | --- |

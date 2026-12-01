@@ -140,7 +140,35 @@ async function streamAsk(req, res) {
   }
 }
 
-router.post('/chat/:projectCode', authenticateToken, throttle, ask);
+async function authenticateProjectKey(req, res, next) {
+  const key = req.get('X-API-Key') || req.get('API-Key');
+  if (!key) return res.status(401).json({ detail: 'Provide the project API key in X-API-Key' });
+  try {
+    const project = await Project.findOne({
+      project_code: req.params.projectCode.toUpperCase(),
+      is_active: true,
+      $or: [{ 'auth_config.api_key': key }, { 'auth_config.apiKey': key }],
+    }, { id: 1, name: 1, project_code: 1 });
+    if (!project) return res.status(401).json({ detail: 'Invalid API key or inactive project' });
+    req.user = { user_id: -Number(project.id), role: 'user', project_id: project.id };
+    req.verifiedProject = project;
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+router.get('/chat/:projectCode', authenticateProjectKey, throttle, (req, res) => {
+  res.set('Cache-Control', 'no-store').json({
+    success: true,
+    project_code: req.verifiedProject.project_code,
+    project_name: req.verifiedProject.name,
+  });
+});
+router.post('/chat/:projectCode', (req, res, next) => {
+  const authenticate = req.get('X-API-Key') || req.get('API-Key') ? authenticateProjectKey : authenticateToken;
+  return authenticate(req, res, next);
+}, throttle, ask);
 const handleStream = (req, res, next) => streamAsk(req, res).catch(next);
 router.post('/chat/:projectCode/stream', authenticateToken, throttle, handleStream);
 router.get('/chat/:projectCode/stream', authenticateToken, throttle, handleStream);
