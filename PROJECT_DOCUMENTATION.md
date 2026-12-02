@@ -217,7 +217,7 @@ flowchart TD
 3. **Read the application database first when applicable.** The planner builds a bounded read using approved fields and filters. Counts and rows are formatted directly from the result. An empty list ends the lookup with an explicit message.
 4. **Retrieve project evidence when applicable.** The engine can read an approved application API and rank passages from the project's knowledge base. It can ask the local model to compose a grounded answer. If the model fails, the engine can return the retrieved evidence.
 5. **Answer general questions locally.** A general question can use the offline model even when application database access is disabled. The application reports model unavailability when generation is required and the worker cannot answer.
-6. **Return and display the answer.** The UI preserves line breaks and shows the source when available. It can export an answer as PDF, plain text, Markdown, or JSON, and structured records as CSV.
+6. **Return and display the answer.** The UI preserves line breaks and shows the source when available. Use **Export answer** or ask a question such as “Show the available products as PDF” to get a format-specific action. Type a format by itself to export the latest answer in the current conversation. Supported formats are PDF through the browser print dialog, plain text, Markdown, JSON, and CSV for structured records.
 
 | Example question | Expected behavior |
 | --- | --- |

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Bot, Braces, Download, ChevronRight, Layers, LayoutGrid, MessageSquare, Plus, Send, User, Zap } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { streamQuestion } from "../api/chatApi";
-import { exportAnswer } from "../components/downloadArtifact";
+import { answerFormats, exportAnswer, parseAnswerExport } from "../components/downloadArtifact";
 import { printAnswer } from "../components/printAnswer";
 import { listChatProjects } from "../api/projectsApi";
 
@@ -17,16 +17,6 @@ const sourceNames = {
   general_ai: "Local model · general knowledge", database_empty: "Database · no matching records",
   database_error: "Database unavailable",
 };
-
-const pdfOnly = /^(?:pdf(?:\s+format)?(?:\s+(?:generate\s+)?(?:pannu(?:nga)?|venum|vendum|வேண்டும்))?|(?:generate|create|export|download|save)(?:\s+(?:the|a))?\s+pdf)[.!?]?$/iu;
-
-function requestsPdf(question) {
-  const text = question.trim();
-  return pdfOnly.test(text) ||
-    /\b(?:as|in|into)\s+(?:a\s+)?pdf\b(?!\s+(?:file\s+)?(?:on|from)\b)/iu.test(text) ||
-    /\b(?:generate|create|export|download|save|provide|give me|send me)\s+(?:the answer as\s+)?(?:a\s+)?pdf\b/iu.test(text) ||
-    /\bpdf(?:\s+format)?\s*(?:-\s*)?(?:la\s+)?(?:venum|vendum|kudunga|kodunga|(?:generate\s+)?pannu(?:nga)?|வேண்டும்|கொடுங்கள்)/iu.test(text);
-}
 
 function newSessionId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -82,12 +72,14 @@ export default function ApiCheckingPage({ initialProjectId }) {
     setQuickPanel("");
   }
 
-  function savePdf({text,response}) {
+  function saveAnswer(format, { text, response }) {
     try {
-      printAnswer({
-        question:text,answer:response.data.answer,project:project?.name,
-        source:sourceNames[response.data.source],
-      });
+      const artifact = {
+        question: text, answer: response.data.answer, project: project?.name,
+        source: sourceNames[response.data.source], records: response.data.projectData?.records,
+      };
+      if (format === "pdf") printAnswer(artifact);
+      else exportAnswer(format, artifact);
       return true;
     } catch (failure) {
       setError(failure.message);
@@ -99,13 +91,14 @@ export default function ApiCheckingPage({ initialProjectId }) {
     event.preventDefault();
     const text = question.trim();
     if (!project || !text || pending) return;
-    if (pdfOnly.test(text)) {
+    const exportRequest = parseAnswerExport(text);
+    if (exportRequest.format && !exportRequest.question) {
       const answered=messages.findLast(message=>message.response.data?.answer);
       if (!answered) {
-        setError("Ask a question first, then type PDF to export its answer.");
+        setError(`Ask a question first, then type ${answerFormats[exportRequest.format]} to export its answer.`);
       } else {
         setError("");
-        if (savePdf(answered)) setQuestion("");
+        if (saveAnswer(exportRequest.format, answered)) setQuestion("");
       }
       return;
     }
@@ -118,10 +111,10 @@ export default function ApiCheckingPage({ initialProjectId }) {
     setQuestion("");
     try {
       const response = await streamQuestion({
-        sessionId, question: text, projectId: project.id, projectCode: project.project_code,
+        sessionId, question: exportRequest.question, projectId: project.id, projectCode: project.project_code,
         signal: controller.signal, onToken: token => setDraft(previous => previous + token),
       });
-      setMessages(previous => [...previous, { id: newSessionId(), text, response }]);
+      setMessages(previous => [...previous, { id: newSessionId(), text, response, requestedFormat: exportRequest.format }]);
     } catch (failure) {
       if (controller.signal.aborted) return;
       setError(failure.message || "Could not send the message.");
@@ -206,7 +199,7 @@ export default function ApiCheckingPage({ initialProjectId }) {
                 </div>}
               </div>
             )}
-            {messages.map(({ id, text, response }) => (
+            {messages.map(({ id, text, response, requestedFormat }) => (
               <motion.div key={id} id={`chat-message-${id}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
                 <div className="flex items-start justify-end gap-2">
                   <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-[#e8eafd] px-4 py-2.5 text-sm text-ink">{text}</p>
@@ -223,19 +216,7 @@ export default function ApiCheckingPage({ initialProjectId }) {
                       <Download size={14} aria-hidden="true"/> Export answer
                       <select className="rounded-lg border border-indigo-300/60 bg-charcoal-900 px-2 py-1 text-xs" value="" onChange={event=>{
                         const format=event.target.value;
-                        if (!format) return;
-                        if (format==="pdf") {
-                          savePdf({text,response});
-                          return;
-                        }
-                        try {
-                          exportAnswer(format,{
-                            question:text,answer:response.data.answer,project:project?.name,
-                            source:sourceNames[response.data.source],records:response.data.projectData?.records,
-                          });
-                        } catch (failure) {
-                          setError(failure.message);
-                        }
+                        if (format) saveAnswer(format, { text, response });
                       }}>
                         <option value="">Choose format</option>
                         <option value="pdf">PDF</option>
@@ -245,10 +226,13 @@ export default function ApiCheckingPage({ initialProjectId }) {
                         {!!response.data.projectData?.records?.length && <option value="csv">CSV records</option>}
                       </select>
                     </label>}
-                    {response.data?.answer && requestsPdf(text) && <button type="button"
-                      className="studio-secondary mt-3 text-xs" onClick={()=>savePdf({text,response})}>
-                      <Download size={14} aria-hidden="true"/> Save as PDF
-                    </button>}
+                    {response.data?.answer && requestedFormat &&
+                      (requestedFormat === "csv" && !response.data.projectData?.records?.length
+                        ? <p className="mt-3 text-xs text-steel-400">CSV is available when the answer contains structured records.</p>
+                        : <button type="button" className="studio-secondary mt-3 text-xs"
+                            onClick={() => saveAnswer(requestedFormat, { text, response })}>
+                            <Download size={14} aria-hidden="true" /> Save as {answerFormats[requestedFormat]}
+                          </button>)}
                   </div>
                 </div>
               </motion.div>
