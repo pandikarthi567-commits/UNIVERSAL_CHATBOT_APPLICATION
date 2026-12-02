@@ -1,0 +1,4 @@
+*
+!Dockerfile.model
+!requirements-local.txt
+!local_llm.py

@@ -41,6 +41,36 @@ test('generation sends prompts only to the local model worker', async context =>
   assert.equal(result.provider, 'local');
 });
 
+test('configured model hosting requires HTTPS and authenticates generation and health calls', async context => {
+  const priorUrl = process.env.MODEL_SERVICE_URL;
+  const priorToken = process.env.MODEL_SERVICE_TOKEN;
+  context.after(() => {
+    for (const [name, value] of [['MODEL_SERVICE_URL', priorUrl], ['MODEL_SERVICE_TOKEN', priorToken]]) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  const token = 'fixture-token-'.repeat(3);
+  process.env.MODEL_SERVICE_TOKEN = token;
+  const post = context.mock.method(axios, 'post', async (url, body, options) => {
+    assert.equal(url, 'https://model.example.test/generate');
+    assert.equal(options.headers.Authorization, `Bearer ${token}`);
+    assert.equal(options.maxRedirects, 0);
+    return { data: { text: 'Fixture answer', model: 'fixture' } };
+  });
+  context.mock.method(axios, 'get', async (url, options) => {
+    assert.equal(url, 'https://model.example.test/health');
+    assert.equal(options.headers.Authorization, `Bearer ${token}`);
+    return { data: { ready: true, model: 'fixture' } };
+  });
+  process.env.MODEL_SERVICE_URL = 'http://model.example.test';
+  await assert.rejects(ai.generate([]), /HTTPS/);
+  assert.equal(post.mock.callCount(), 0);
+  process.env.MODEL_SERVICE_URL = 'https://model.example.test/';
+  assert.equal((await ai.generate([])).model, 'fixture');
+  assert.equal((await ai.getProviderHealth()).providers.local.ready, true);
+});
+
 test('chat API uses approved sources and ignores legacy inline answer text', async context => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-workflow-'));
   const file = path.join(dir, 'catalog.sqlite');

@@ -7,6 +7,7 @@ This guide covers installation, project registration, data access, chat behavior
 - [Architecture](#architecture)
 - [Windows setup](#windows-setup)
 - [Serving the built website](#serving-the-built-website)
+- [Model deployment](#model-deployment)
 - [Accounts and permissions](#accounts-and-permissions)
 - [Application onboarding](#application-onboarding)
 - [Chat workflow](#chat-workflow)
@@ -23,7 +24,7 @@ This guide covers installation, project registration, data access, chat behavior
 | React and Vite | `http://localhost:5173` | Account workspace, application setup, chat, and answer export |
 | Node.js and Express | `http://localhost:8000` | Authentication, permissions, project catalog, request routing, and read-only retrieval |
 | Python FastAPI NLP | `http://127.0.0.1:8001` | Text normalization, tokenization, entity extraction, project intent classification, and application analysis |
-| Python FastAPI generation | `http://127.0.0.1:8002` | Offline inference with a local Transformers checkpoint and PyTorch |
+| Python FastAPI generation | `http://127.0.0.1:8002` or a configured self-managed HTTPS origin | Agentic source selection and generation with a local checkpoint on the worker |
 | Platform MongoDB | `MONGODB_URI` | Accounts, projects, access assignments, documentation, and conversation metadata |
 | Application data sources | Per project | Approved application database resources and read-only API endpoints |
 
@@ -35,11 +36,13 @@ flowchart TD
     API --> DB["Selected application's approved database"]
     API --> Upstream["Selected application's approved GET API"]
     API --> KB["Selected project's knowledge base"]
-    API --> LLM["Local FastAPI LLM with PyTorch"]
+    API --> LLM["FastAPI model worker with PyTorch"]
     API --> Reply["Answer, source and optional records"]
 ```
 
 Two storage connections may be involved in a single request. Platform MongoDB resolves the project and account. An approved application database supplies live business records and can use a different engine, host, and identity.
+
+The browser calls Express for sign-in, project management, and chat. Express calls NLP on local port 8001. It calls the generation worker on local port 8002 by default, or uses authenticated HTTPS when a self-managed worker URL is configured. The browser needs neither provider credentials nor access to the model server.
 
 ## Windows setup
 
@@ -66,6 +69,7 @@ Run the last command only for a new setup. Keep the existing local configuration
 | `PORT`, `CORS_ORIGINS` | Backend listener port and allowed browser origins. Vite proxies to port 8000 by default. |
 | `JWT_ACCESS_EXPIRES_IN` | Access-token lifetime. The example uses `120s`. |
 | `LOCAL_LLM_TIMEOUT_MS` | Local generation request timeout. The default is 180000 milliseconds. |
+| `MODEL_SERVICE_URL`, `MODEL_SERVICE_TOKEN` | Optional worker HTTPS base URL and matching service token. Keep the token server-side. |
 | `GOOGLE_CLIENT_ID` | Optional Google sign-in configuration |
 
 Use the included environment template and keep real credentials in the private runtime configuration. If the frontend is served separately from the built-in Vite development proxy, configure its API origin with `VITE_API_BASE_URL`.
@@ -120,7 +124,20 @@ npm.cmd run start --prefix backend
 
 Open `http://127.0.0.1:8000/`. Start MongoDB and the Python services separately. This arrangement has no website hosting fee and keeps prompts on the machine when all of the storage and upstream services are local. Direct access from another device requires a reachable backend address and an appropriate deployment boundary.
 
-For separately hosted sites, set the frontend build variable `VITE_API_BASE_URL` to the backend HTTPS origin and add the frontend's exact HTTPS origin to the backend's `CORS_ORIGINS`. The browser talks to Express. Express expects the NLP and LLM workers at loopback addresses on the same host or network namespace. Deploying the UI alone leaves these workers and application data connections to be provisioned. A hosted backend would receive login and chat traffic on the hosting provider's infrastructure.
+For separately hosted sites, set the frontend build variable `VITE_API_BASE_URL` to the backend HTTPS origin and add the frontend's exact HTTPS origin to the backend's `CORS_ORIGINS`. Express expects the NLP worker at loopback on the same host or network namespace. A separate model worker can use the authenticated HTTPS connection below. Deploying the UI alone leaves these services and application data connections to be provisioned. A hosted backend receives login and chat traffic on the hosting provider's infrastructure.
+
+## Model deployment
+
+```mermaid
+flowchart LR
+    Browser["React in the browser"] -->|HTTPS| Express["Express API"]
+    Express -->|Local loopback| NLP["FastAPI NLP"]
+    Express -->|HTTPS and service token| Proxy["TLS reverse proxy on model host"]
+    Proxy -->|Private port 8002| Worker["FastAPI and PyTorch"]
+    Worker --> Checkpoint["Read-only checkpoint"]
+```
+
+For a split deployment, provision the real checkpoint on the model host, start the model container, and expose it through a TLS reverse proxy. Set `MODEL_SERVICE_URL` and the matching `MODEL_SERVICE_TOKEN` in Express. The container checks actual generation during startup. Verify authenticated `GET /ready` and a live chat through Express before enabling traffic. [Model build, run, and verification instructions](LOCAL_AI_ONLY.md#self-managed-deployment-over-https)
 
 ## Accounts and permissions
 
@@ -179,7 +196,10 @@ flowchart TD
     B --> C{"Names another registered project?"}
     C -->|Yes| D["Return project mismatch"]
     C -->|No| E["Normalize text and resolve intent"]
-    E --> F{"Eligible live database lookup?"}
+    E --> P{"Project question with no source match?"}
+    P -->|Yes| Q["Agent may suggest one approved read-only resource"]
+    P -->|No| F{"Eligible live database lookup?"}
+    Q --> F
     F -->|Yes| G{"Database result"}
     G -->|Rows or count| H["Format authoritative database answer"]
     G -->|Empty list| I["Report that no records matched"]
@@ -193,7 +213,7 @@ flowchart TD
 ```
 
 1. **Validate access.** The API resolves the active project and checks the user's ownership or assignment. It validates the question and session limits and checks for explicit references to another registered project before querying that project's sources or invoking AI.
-2. **Understand the question.** NLP returns normalized text, language hints, lemmas, entities, and intent signals. Approved resource names and aliases help select the data source.
+2. **Understand the question.** NLP returns normalized text, language hints, lemmas, entities, and intent signals. Approved resource names and aliases help select the data source. When ordinary routing finds no match for an eligible project question, the model can suggest one approved read-only resource. Express validates the suggestion and uses its existing lookup planner.
 3. **Read the application database first when applicable.** The planner builds a bounded read using approved fields and filters. Counts and rows are formatted directly from the result. An empty list ends the lookup with an explicit message.
 4. **Retrieve project evidence when applicable.** The engine can read an approved application API and rank passages from the project's knowledge base. It can ask the local model to compose a grounded answer. If the model fails, the engine can return the retrieved evidence.
 5. **Answer general questions locally.** A general question can use the offline model even when application database access is disabled. The application reports model unavailability when generation is required and the worker cannot answer.
@@ -212,7 +232,7 @@ flowchart TD
 
 - **NLP and NLTK:** The Python service cleans Unicode text, applies project vocabulary and spelling correction, and derives tokens, lemmas, keywords, entities, and language hints. English, Tamil, and Tanglish recognition depends on the words and project examples supplied.
 - **Intent ML:** Project profiles contain examples, normalization rules, thresholds, and entity definitions. The detector uses exact and fuzzy matching plus word and character TF-IDF features with logistic regression. It can return `Unknown` when known features are absent. If a project's profile cannot fit a classifier, chat can fit and cache a separate classifier from examples derived from that project's approved resource names and aliases.
-- **RAG:** The backend searches the selected project's knowledge and ranks matching passages with BM25. It checks keyword coverage before passing evidence to the local model. This retrieval path uses lexical features and NLP lemmas.
+- **RAG:** The backend searches the selected project's knowledge and ranks matching passages with BM25. Original question terms and matching phrases influence the ranking. It checks keyword coverage before passing evidence to the model.
 - **LLM and deep learning:** The optional Python model worker uses Transformers with PyTorch to run an existing causal language model. This is inference. Project intent training and generating an answer are separate operations from fine-tuning the LLM.
 - **Evaluation:** `python scripts/evaluate.py --all-local` fits and cross-validates local profile classifiers. `python scripts/evaluate.py PROTECT` resolves and evaluates a specific profile. The reported percentage measures intent classification. Normal chat requires no expected-answer dataset.
 
@@ -260,7 +280,7 @@ Streaming uses Server-Sent Events. Read the initial `thinking` event and any `to
 ## Storage and data boundaries
 
 - The backend scopes chats by project, caller, and session. Resource definitions and knowledge items are scoped to the selected application. Cross-project intent detection uses recognizable registered names or codes, while project authorization applies independently.
-- NLP and generation use hard-coded loopback addresses with proxies and redirects disabled. Live web search is unavailable in the chat flow. The model loads files from its local checkpoint directory.
+- NLP uses loopback. Generation uses loopback by default and requires HTTPS and a service token for a configured remote worker. These clients disable proxies and redirects. Live web search is unavailable in the chat flow. The self-managed model loads its checkpoint from disk.
 - Configured databases and approved application APIs can run on another host. Those connections are required for live records. The application API retrieves approved endpoints without forwarding the raw chat prompt. If the entire deployment must stay on one machine, use local storage and local upstream services.
 - The backend validates identifiers, binds filter values, limits returned fields, and rejects sensitive resource fields by name. Database permissions remain responsible for applying any required business-level row restrictions.
 - The active chat routes are read-only. Legacy complete and confirm routes return 403. A generated fallback remains useful for general information and does not replace authoritative application data.
@@ -269,11 +289,13 @@ Streaming uses Server-Sent Events. Read the initial `thinking` event and any `to
 
 ```powershell
 python -m pytest -q
-node --test tests/test_chat_workflow.js tests/test_rag_retrieval.js tests/test_universal_core.js tests/test_universal_platform.js
+node --test tests/test_chat_workflow.js tests/test_rag_retrieval.js tests/test_universal_core.js tests/test_universal_platform.js tests/test_swagger_projects.js
 npm.cmd run build --prefix frontend
 ```
 
 Run these from the repository root with the required dependencies installed. The local Node tests cover real SQLite retrieval, scoped evidence retrieval, and cross-project rejection. The local LLM path is exercised with a test double in the chat workflow tests. Verify live generation separately with port 8002 running and a checkpoint installed.
+
+Evaluate production answers for each onboarded project using representative, previously unseen questions. Check intent selection, the chosen source, exact counts and values, and whether generated claims are supported by the retrieved evidence. Report these results separately from intent cross-validation. A passing worker readiness probe establishes that the checkpoint generated a response on that host.
 
 | Symptom | Check |
 | --- | --- |
@@ -309,6 +331,7 @@ For each real deployment, verify one live filtered lookup, one empty lookup, a d
 | `backend/services/aiProviderManager.js` | Loopback generation gateway |
 | `python/main.py`, `python/nlp/` | FastAPI NLP, intent ML, and text processing |
 | `python/local_llm.py` | Offline model worker |
+| `python/Dockerfile.model` | CPU container for the self-managed model worker |
 | `profiles/`, `scripts/evaluate.py` | Local project profiles and intent evaluation |
 
 Related references include [local AI setup](LOCAL_AI_ONLY.md), the [example environment](backend/.env.example), and the [Postman collection](Universal_ChatBot_API.postman_collection.json).

@@ -1,0 +1,19 @@
+FROM python:3.11-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    MODEL_REQUIRE_TOKEN=1 \
+    LOCAL_LLM_WARMUP=1 \
+    LOCAL_MODEL_PATH=/model
+
+WORKDIR /app
+COPY requirements-local.txt .
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.4" \
+    && pip install --no-cache-dir -r requirements-local.txt "uvicorn>=0.30,<1" "fastapi>=0.115,<1" \
+    && useradd --create-home --uid 10001 app
+COPY local_llm.py .
+USER app
+
+EXPOSE 8002
+CMD ["python", "-m", "uvicorn", "local_llm:app", "--host", "0.0.0.0", "--port", "8002"]

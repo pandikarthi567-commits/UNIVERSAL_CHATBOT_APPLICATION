@@ -1,13 +1,16 @@
 """Offline inference service. Run separately from the NLP server."""
 from contextlib import asynccontextmanager
+from hmac import compare_digest
 import os
 from pathlib import Path
 from threading import Lock
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    if os.getenv('MODEL_REQUIRE_TOKEN') == '1' and len(os.getenv('MODEL_SERVICE_TOKEN', '').strip()) < 32:
+        raise RuntimeError('Set MODEL_SERVICE_TOKEN to at least 32 characters.')
     if os.getenv('LOCAL_LLM_WARMUP') == '1':
         response = generate(Request(messages=[{'role': 'user', 'content': 'Reply with OK.'}]))
         if not response['text'].strip():
@@ -18,25 +21,45 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title='Universal Local LLM', lifespan=lifespan)
 lock = Lock()
 model = tokenizer = None
+generation_ready = False
 
 class Request(BaseModel):
     messages: list[dict[str, str]]
     max_new_tokens: int = Field(default=384, ge=1, le=384)
 
-@app.get('/health')
+def require_model_token(authorization: str | None = Header(default=None)):
+    token = os.getenv('MODEL_SERVICE_TOKEN', '').strip()
+    if not token and os.getenv('MODEL_REQUIRE_TOKEN') != '1':
+        return
+    expected = f'Bearer {token}'.encode('utf-8')
+    if len(token) < 32 or not compare_digest((authorization or '').encode('utf-8'), expected):
+        raise HTTPException(401, 'Invalid model service credentials', headers={'WWW-Authenticate': 'Bearer'})
+
+
+@app.get('/health', dependencies=[Depends(require_model_token)])
 def health():
     from importlib.metadata import version, PackageNotFoundError
     def installed(name):
         try: return version(name)
         except PackageNotFoundError: return None
-    return {'ready': model is not None, 'model': os.path.basename(os.getenv('LOCAL_MODEL_PATH', '').rstrip('/\\')), 'torch': installed('torch'), 'transformers': installed('transformers'), 'device': str(model.device) if model is not None else None}
+    return {'ready': generation_ready, 'model': os.path.basename(os.getenv('LOCAL_MODEL_PATH', '').rstrip('/\\')), 'torch': installed('torch'), 'transformers': installed('transformers'), 'device': str(model.device) if model is not None else None}
 
-@app.post('/generate')
+@app.get('/ready', dependencies=[Depends(require_model_token)])
+def readiness():
+    info = health()
+    if not info['ready']:
+        raise HTTPException(503, 'Model has not been loaded')
+    return info
+
+
+@app.post('/generate', dependencies=[Depends(require_model_token)])
 def generate(req: Request):
-    global model, tokenizer
+    global model, tokenizer, generation_ready
     if sum(len(m.get('content','')) for m in req.messages) > 50000:
         raise HTTPException(413, 'Input too long')
-    with lock:
+    if not lock.acquire(blocking=False):
+        raise HTTPException(503, 'Model is busy', headers={'Retry-After': '1'})
+    try:
         try:
             import torch
             from transformers import AutoTokenizer, AutoModelForCausalLM
@@ -55,10 +78,15 @@ def generate(req: Request):
             with torch.inference_mode():
                 ids = model.generate(**inputs, max_new_tokens=req.max_new_tokens, do_sample=False)
             text = tokenizer.decode(ids[0, inputs.input_ids.shape[1]:], skip_special_tokens=True)
+            if not text.strip():
+                raise HTTPException(503, 'Local model returned an empty answer')
+            generation_ready = True
             return {'text': text, 'provider': 'local', 'model': os.path.basename(os.environ['LOCAL_MODEL_PATH']), 'citations': []}
         except HTTPException: raise
         except Exception as exc:
             raise HTTPException(503, 'Local model unavailable; check model files and hardware') from exc
+    finally:
+        lock.release()
 
 
 if __name__ == '__main__':

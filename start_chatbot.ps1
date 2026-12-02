@@ -21,7 +21,11 @@ function Start-ChatbotService($Name, $Executable, $Arguments, $Directory, $Healt
     do {
         if ($process.HasExited) { throw "$Name exited during startup. See $stderr." }
         try {
-            $health = Invoke-RestMethod -Uri $HealthUrl -TimeoutSec 2
+            $headers = @{}
+            if ($Name -eq 'llm' -and $env:MODEL_SERVICE_TOKEN) {
+                $headers.Authorization = "Bearer $($env:MODEL_SERVICE_TOKEN.Trim())"
+            }
+            $health = Invoke-RestMethod -Uri $HealthUrl -Headers $headers -TimeoutSec 2
             if ($Name -ne 'llm' -or $health.ready -eq $true) { return $health }
         } catch {
             # A starting worker may not be listening yet.
