@@ -4,10 +4,11 @@ const { tokens, words } = require('./planner');
 const filler = new Set('who when where why which does do can could would should you your we they it i my us sollu sollunga kaatu kaatunga enna'.split(' '));
 
 function retrievalQuery(question, nlp) {
-  const extra = [nlp.lemmas, nlp.topic_keywords].flatMap(value =>
+  const extra = [nlp.lemmas, nlp.topic_keywords, nlp.noun_phrases].flatMap(value =>
     Array.isArray(value) ? value.filter(term => typeof term === 'string').slice(0, 32) : []
   );
-  return [question, ...extra].join(' ');
+  const normalized = typeof nlp.normalized_text === 'string' ? nlp.normalized_text : '';
+  return [...new Set([question, normalized, ...extra].map(value => value.trim()).filter(Boolean))].join(' ');
 }
 
 // BM25 scores passage terms with frequency saturation and length normalization.

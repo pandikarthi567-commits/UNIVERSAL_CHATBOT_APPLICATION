@@ -93,8 +93,10 @@ test('chat API uses approved sources and ignores legacy inline answer text', asy
   });
   let sentEvidence;
   let modelCalls = 0;
+  let modelOffline = false;
   ai.generate = async (messages, options) => {
     modelCalls++;
+    if (modelOffline) throw new Error('Local model offline');
     const input = messages.at(-1).content;
     if (options.json) {
       const { question, resources } = JSON.parse(input);
@@ -211,4 +213,28 @@ test('chat API uses approved sources and ignores legacy inline answer text', asy
   assert.equal(result.source, 'project_context');
   assert.deepEqual(result.sources, ['Support desk hours']);
   assert.equal(sentEvidence[0].content, 'The support desk opens at 9 AM.');
+
+  const handbook = {
+    id: 5, project_code: 'HELPDESK_DEMO', name: 'Help Desk Demo',
+    db_access_enabled: false, metadata: { universal: { resources: [] } },
+  };
+  Project.find = () => ({ select: () => ({ lean: async () => [] }) });
+  ProjectKnowledge.find = async filter => {
+    assert.deepEqual(filter, { project_id: handbook.id, is_active: true });
+    return [{
+      title: 'Support desk hours',
+      content: 'The support desk is open Monday through Friday from 9:00 AM to 6:00 PM India Standard Time.',
+      source: 'helpdesk-handbook.md',
+    }];
+  };
+  modelOffline = true;
+  result = await request(handbook, 'What are the support desk hours?');
+  assert.equal(result.source, 'project_context');
+  assert.equal(result.metadata.databaseQueried, false);
+  assert.match(result.answer, /9:00 AM to 6:00 PM India Standard Time/);
+  assert.deepEqual(result.sources, ['Support desk hours']);
+  assert.equal(result.projectData.found, true);
+  assert.deepEqual(result.projectData.records, []);
+  assert.equal(result.projectData.passages[0].source, 'helpdesk-handbook.md');
+  assert.equal(result.projectData.passages[0].content, result.answer);
 });

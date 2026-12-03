@@ -212,6 +212,17 @@ export default function ApiCheckingPage({ initialProjectId }) {
                     {sourceNames[response.data?.source] && <p className="mt-2 text-xs font-semibold text-steel-400">
                       {sourceNames[response.data.source]}
                     </p>}
+                    {response.data?.projectData?.passages?.length > 0 && (
+                      <details className="mt-2 rounded-lg border border-charcoal-750 px-3 py-2 text-xs">
+                        <summary className="cursor-pointer font-semibold">View project evidence</summary>
+                        {response.data.projectData.passages.map((passage, index) => (
+                          <div key={index} className="mt-2 border-t border-charcoal-750 pt-2">
+                            {(passage.title || passage.source) && <p className="font-semibold">{passage.title || passage.source}</p>}
+                            <p className="mt-1 whitespace-pre-wrap break-words">{passage.content}</p>
+                          </div>
+                        ))}
+                      </details>
+                    )}
                     {response.data?.answer && <label className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
                       <Download size={14} aria-hidden="true"/> Export answer
                       <select className="rounded-lg border border-indigo-300/60 bg-charcoal-900 px-2 py-1 text-xs" value="" onChange={event=>{

@@ -9,7 +9,7 @@ async function searchProjectKnowledge({ projectId, query, limit = 4, minScore = 
   if (!query || !query.trim()) return [];
 
   const cleanQuery = query.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").trim();
-  const tokens = cleanQuery.split(/\s+/).filter((t) => t.length > 1);
+  const tokens = [...new Set(cleanQuery.split(/\s+/).filter((t) => t.length > 1))];
 
   if (tokens.length === 0) return [];
 
